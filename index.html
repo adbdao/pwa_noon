@@ -45,31 +45,38 @@
             line-height: 1.5em;
         }
 
-        
-/* 卡片樣式：背景、圓角、內距與下方間距 */
-#mytime {
-    background-color: #d8d8d8; /* 淺灰色背景 */
-    border-radius: 15px;        /* 邊角修圓 (數值越大越圓) */
-    padding: 12px 16px;        /* 內部空間 (讓文字不要貼齊邊緣) */
-    margin-bottom: 12px;       /* 卡片與卡片之間的間距 */
-    display: inline-block
-}
 
-p {
-    background-color: #d0d0d0; /* 淺灰色背景 */
-    border-radius: 10px;        /* 邊角修圓 (數值越大越圓) */
-    padding: 12px 16px;        /* 內部空間 (讓文字不要貼齊邊緣) */
-    margin-bottom: 12px;       /* 卡片與卡片之間的間距 */
-    color: #333;
-    display: inline-block;
-    line-height: 1.5em;
-}
+        /* 卡片樣式：背景、圓角、內距與下方間距 */
+        #mytime {
+            background-color: #d8d8d8;
+            /* 淺灰色背景 */
+            border-radius: 15px;
+            /* 邊角修圓 (數值越大越圓) */
+            padding: 12px 16px;
+            /* 內部空間 (讓文字不要貼齊邊緣) */
+            margin-bottom: 12px;
+            /* 卡片與卡片之間的間距 */
+            display: inline-block
+        }
 
-/* 如果是深色模式 (Dark Mode)，你可以額外設定深色下的卡片背景色，避免太刺眼 */
-/* body.dark-mode div {
+        p {
+            background-color: #d0d0d0;
+            /* 淺灰色背景 */
+            border-radius: 10px;
+            /* 邊角修圓 (數值越大越圓) */
+            padding: 12px 16px;
+            /* 內部空間 (讓文字不要貼齊邊緣) */
+            margin-bottom: 12px;
+            /* 卡片與卡片之間的間距 */
+            color: #333;
+            display: inline-block;
+            line-height: 1.5em;
+        }
+
+        /* 如果是深色模式 (Dark Mode)，你可以額外設定深色下的卡片背景色，避免太刺眼 */
+        /* body.dark-mode div {
     background-color: #303030; 
 } */
-
     </style>
 </head>
 
@@ -85,52 +92,75 @@ p {
         若出現〔失敗…無法取得〕，請重整頁面即可……也許要重整數次！
     </p>
     <script>
-        window.addEventListener('load', function () {
-            var btnSave = document.getElementById('addPWA')
-            var savedPrompt
-            // 註冊serviceWorker
-            if ('serviceWorker' in navigator) {
-                navigator.serviceWorker.register(
-                    // Github路徑
-                    '/pwa_by/pwabuilder-sw.js',
-                    { scope: '/pwa_by/' }
-                )
-                    .then(function (registration) {
-                        console.log('ServiceWorker registration successful with scope:', registration.scope)
-                        // alert('安裝成功')
-                    }).catch(function (err) {
-                        console.log('ServiceWorker registration failed:', err)
-                        // alert('安裝失敗，請重新安裝')
-                    })
+        /**
+         * 3. PWA 安裝與 Service Worker 註冊（零延遲、完整防呆版）
+         */
+        let savedPrompt = null;
+
+        // 第一時間監聽 beforeinstallprompt，不等待 load 事件
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            savedPrompt = e;
+
+            const btnSave = document.getElementById('addPWA');
+            if (btnSave) {
+                btnSave.removeAttribute('disabled');
             }
-            // 安裝按鈕
-            window.addEventListener('beforeinstallprompt', function (e) {
-                e.preventDefault()
-                btnSave.removeAttribute('disabled')
-                savedPrompt = e
-                // 我設定true
-                return true
-                // return false
-            })
-            // 安裝按鈕
-            btnSave.addEventListener('click', function () {
-                if (savedPrompt !== undefined) {
-                    savedPrompt.prompt()
+        });
 
-                    savedPrompt.userChoice.then(function (result) {
+        // 安裝完成後自動清空並停用按鈕
+        window.addEventListener('appinstalled', () => {
+            savedPrompt = null;
+            const btnSave = document.getElementById('addPWA');
+            if (btnSave) {
+                btnSave.setAttribute('disabled', 'true');
+            }
+            console.log('PWA 已成功安裝');
+        });
 
-                        if (result.outcome == 'dismissed') {
-                            // alert('使用者關閉主營幕')
-                            console.log('User dismissed homescreen install')
-                        } else {
-                            // alert('使用者加入主營幕')
-                            console.log('User added to homescreen')
-                        }
-                        savedPrompt = null
-                    })
+        // 初始化 PWA 按鈕與註冊 Service Worker
+        const initPWA = () => {
+            const btnSave = document.getElementById('addPWA');
+
+            if (btnSave) {
+                if (savedPrompt) {
+                    btnSave.removeAttribute('disabled');
                 }
-            })
-        })
+
+                btnSave.addEventListener('click', async () => {
+                    if (!savedPrompt) return;
+
+                    savedPrompt.prompt();
+                    const { outcome } = await savedPrompt.userChoice;
+
+                    if (outcome === 'dismissed') {
+                        console.log('使用者取消安裝');
+                    } else {
+                        console.log('使用者已加入主畫面');
+                    }
+
+                    savedPrompt = null;
+                    btnSave.setAttribute('disabled', 'true');
+                });
+            }
+
+            if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.register('/pwa_by/pwabuilder-sw.js', { scope: '/pwa_by/' })
+                    .then((registration) => {
+                        console.log('ServiceWorker 註冊成功，範圍：', registration.scope);
+                    })
+                    .catch((err) => {
+                        console.error('ServiceWorker 註冊失敗：', err);
+                    });
+            }
+        };
+
+        // 確保即使腳本晚於 DOMContentLoaded 載入也能正常執行
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initPWA);
+        } else {
+            initPWA();
+        }
     </script>
     <script>
         // 用Google的AI寫的函數，算出我所在的本地定位+城市名+日出日中時間
@@ -195,57 +225,116 @@ p {
                     cityName = "網路連線異常";
                 }
 
-                // 3. 高精度天文計算 (NOAA 簡化近似演算法)
-                const year = now.getFullYear();
-                const startOfYear = new Date(Date.UTC(year, 0, 1));
-                const todayUTC = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
-                const dayOfYear = Math.floor((todayUTC - startOfYear) / (1000 * 60 * 60 * 24)) + 1;
+                // --- 升級版：Jean Meeus / NOAA 完整高精度太陽計算 ---
+                // 輸入：now (Date 物件), lat (緯度), lng (經度)
+                // 回傳：{ solarNoonMinutes, sunriseMinutes } (單位：當地標準時間的分鐘數)
+                // 天文演算法：Jean Meeus / NOAA 完整版（儒略日 $JD$、歲差/章動修正、兩段式迭代）
+                // 這套升級版本採用了天文界公認的 Jean Meeus《Astronomical Algorithms》／NOAA 完整版演算法，直接取代原本簡化的 dayOfYear 計算。
+                // 它的精度進步關鍵在於：導入儒略日（Julian Day, $JD$）與儒略世紀（$T$）：消除年份推移（2000 年以後）造成的歲差與常數漂移，即使到 2100 年依然精準。
+                // 動態計算軌道參數：包含太陽幾何平黃經、地球軌道離心率、太陽中心方程、黃赤交角修正與章動（Nutation）視黃經。
+                // 兩段式迭代（Two-pass Iteration）：先算出大概的日中與日出時間，再將該時刻精確的 UTC 小時數代回重算太陽赤緯與均時差，消除「把一整天固定在早上 8 點」的誤差。
+                function calculateHighPrecisionSunTimes(now, lat, lng) {
+                    const degToRad = Math.PI / 180;
+                    const radToDeg = 180 / Math.PI;
+                    const tzOffsetHours = -now.getTimezoneOffset() / 60; // 例如台灣為 +8
 
-                const degToRad = Math.PI / 180;
-                const radToDeg = 180 / Math.PI;
+                    // 計算當日 UTC 00:00 的儒略日 (Julian Day)
+                    const year = now.getFullYear();
+                    const month = now.getMonth() + 1;
+                    const day = now.getDate();
 
-                // 太陽平黃經 (Mean Longitude) 與 平近點角 (Mean Anomaly)
-                const L0 = 280.466 + 0.9856474 * dayOfYear;
-                const M = (357.529 + 0.9856003 * dayOfYear) * degToRad;
+                    const calcJD = (y, m, d) => {
+                        if (m <= 2) { y -= 1; m += 12; }
+                        const A = Math.floor(y / 100);
+                        const B = 2 - A + Math.floor(A / 4);
+                        return Math.floor(365.25 * (y + 4716)) + Math.floor(30.6001 * (m + 1)) + d + B - 1524.5;
+                    };
 
-                // 黃道經度 (Ecliptic Longitude)
-                const C = (1.9148 * Math.sin(M) + 0.02 * Math.sin(2 * M)) * degToRad;
-                const sunTrueLong = (L0 + C * radToDeg) * degToRad;
+                    const jdBase = calcJD(year, month, day);
 
-                // 太陽赤緯 (Solar Declination)
-                const declination = Math.asin(Math.sin(23.44 * degToRad) * Math.sin(sunTrueLong));
+                    // 核心天文參數計算（輸入精確儒略日 jd）
+                    const getSunParams = (jd) => {
+                        const T = (jd - 2451545.0) / 36525.0; // 相對於 J2000.0 的儒略世紀
 
-                // 均時差 Equation of Time (分鐘)
-                const y = Math.tan((23.44 / 2) * degToRad) ** 2;
-                const L0Rad = L0 * degToRad;
-                const eqTimeRad = y * Math.sin(2 * L0Rad) - 2 * 0.0167 * Math.sin(M) +
-                    4 * 0.0167 * y * Math.sin(M) * Math.cos(2 * L0Rad) -
-                    0.5 * (y ** 2) * Math.sin(4 * L0Rad);
-                const eqTime = eqTimeRad * radToDeg * 4; // 弧度轉為分鐘
+                        // 1. 太陽幾何平黃經 (度)
+                        let L0 = 280.46646 + T * (36000.76983 + T * 0.0003032);
+                        L0 = ((L0 % 360) + 360) % 360;
 
-                // 4. 時區與經度修正
-                const timeZoneOffsetHours = -now.getTimezoneOffset() / 60; // 例如台灣為 +8
-                const standardMeridian = timeZoneOffsetHours * 15;        // UTC+8 中央經線為 120°
-                const longitudeCorrection = (lng - standardMeridian) * 4;   // 偏東為正 (提早過中天)
+                        // 2. 太陽平近點角 (度)
+                        const M = 357.52911 + T * (35999.05029 - 0.0001537 * T);
+                        const Mrad = M * degToRad;
 
-                // 計算「日中」時間 (Solar Noon，標準時的分鐘數)
-                const solarNoonMinutes = 720 - longitudeCorrection - eqTime;
+                        // 3. 地球軌道離心率
+                        const e = 0.016708634 - T * (0.000042037 + 0.0000001267 * T);
 
-                // 5. 計算「日出」時間 (Sunrise)
-                // 考慮大氣折射 (-0.533°) 與太陽上緣邊界 (-0.3°)，標準天頂角為 90.833°
-                const zenith = 90.833 * degToRad;
-                const latRad = lat * degToRad;
+                        // 4. 太陽中心方程 (度)
+                        const C = Math.sin(Mrad) * (1.914602 - T * (0.004817 + 0.000014 * T))
+                            + Math.sin(2 * Mrad) * (0.019993 - 0.000101 * T)
+                            + Math.sin(3 * Mrad) * 0.000289;
 
-                const cosHourAngle = (Math.cos(zenith) - Math.sin(latRad) * Math.sin(declination)) /
-                    (Math.cos(latRad) * Math.cos(declination));
+                        // 5. 太陽真黃經與視黃經 (含章動與光行差修正，度)
+                        const trueLong = L0 + C;
+                        const omega = 125.04 - 1934.136 * T;
+                        const apparentLong = trueLong - 0.00569 - 0.00478 * Math.sin(omega * degToRad);
 
-                if (cosHourAngle > 1) throw new Error("該地區今日為極夜（無日出）");
-                if (cosHourAngle < -1) throw new Error("該地區今日為極晝（無日落）");
+                        // 6. 平均黃赤交角與修正後黃赤交角 (度)
+                        const seconds = 21.448 - T * (46.8150 + T * (0.00059 - T * 0.001813));
+                        const meanObliq = 23 + (26 + seconds / 60) / 60;
+                        const obliqCorr = meanObliq + 0.00256 * Math.cos(omega * degToRad);
 
-                const hourAngle = Math.acos(cosHourAngle) * radToDeg;
-                const sunriseMinutes = solarNoonMinutes - hourAngle * 4;
+                        // 7. 太陽赤緯 (弧度)
+                        const declRad = Math.asin(
+                            Math.sin(obliqCorr * degToRad) * Math.sin(apparentLong * degToRad)
+                        );
+
+                        // 8. 均時差 Equation of Time (分鐘)
+                        const y = Math.tan((obliqCorr / 2) * degToRad) ** 2;
+                        const L0Rad = L0 * degToRad;
+                        const eqTime = 4 * radToDeg * (
+                            y * Math.sin(2 * L0Rad)
+                            - 2 * e * Math.sin(Mrad)
+                            + 4 * e * y * Math.sin(Mrad) * Math.cos(2 * L0Rad)
+                            - 0.5 * y * y * Math.sin(4 * L0Rad)
+                            - 1.25 * e * e * Math.sin(2 * Mrad)
+                        );
+
+                        return { declRad, eqTime };
+                    };
+
+                    const latRad = lat * degToRad;
+                    const zenith = 90.833 * degToRad; // 標準天頂角（含大氣折射與太陽視半徑）
+
+                    // 計算日中時間（兩段式迭代至精準時刻）
+                    let solarNoonUTC = 720 - 4 * lng - getSunParams(jdBase).eqTime;
+                    for (let i = 0; i < 2; i++) {
+                        const jdNoon = jdBase + solarNoonUTC / 1440;
+                        solarNoonUTC = 720 - 4 * lng - getSunParams(jdNoon).eqTime;
+                    }
+                    const solarNoonMinutes = solarNoonUTC + tzOffsetHours * 60;
+
+                    // 計算日出時間（兩段式迭代至日出那一刻）
+                    let sunriseUTC = solarNoonUTC;
+                    for (let i = 0; i < 3; i++) {
+                        const jdRise = jdBase + sunriseUTC / 1440;
+                        const { declRad, eqTime } = getSunParams(jdRise);
+
+                        const cosHA = (Math.cos(zenith) / (Math.cos(latRad) * Math.cos(declRad)))
+                            - Math.tan(latRad) * Math.tan(declRad);
+
+                        if (cosHA > 1) throw new Error("該地區今日為極夜（無日出）");
+                        if (cosHA < -1) throw new Error("該地區今日為極晝（無日落）");
+
+                        const haDeg = Math.acos(cosHA) * radToDeg;
+                        sunriseUTC = 720 - 4 * (lng + haDeg) - eqTime;
+                    }
+                    const sunriseMinutes = sunriseUTC + tzOffsetHours * 60;
+
+                    return { solarNoonMinutes, sunriseMinutes };
+                }
+                const { solarNoonMinutes, sunriseMinutes } = calculateHighPrecisionSunTimes(now, lat, lng);
 
                 // 6. 時間格式化 (HH:mm:ss)
+                // 標準的無條件捨去毫秒，只保留整數秒數，剛好完全符合你的需求。
                 const formatTime = (totalMinutes) => {
                     const normalizedMinutes = (totalMinutes + 1440) % 1440; // 確保數值維持在 0~1440 之內
                     const hrs = String(Math.floor(normalizedMinutes / 60)).padStart(2, '0');
