@@ -180,6 +180,7 @@
                 const position = await new Promise((resolve, reject) => {
                     if (!navigator.geolocation) {
                         reject(new Error("您的瀏覽器不支援地理定位 API 功能"));
+                        return;
                     }
                     navigator.geolocation.getCurrentPosition(resolve, reject, {
                         enableHighAccuracy: true,
@@ -239,9 +240,9 @@
                     const tzOffsetHours = -now.getTimezoneOffset() / 60; // 例如台灣為 +8
 
                     // 計算當日 UTC 00:00 的儒略日 (Julian Day)
-                    const year = now.getFullYear();
-                    const month = now.getMonth() + 1;
-                    const day = now.getDate();
+                    const year = now.getUTCFullYear();
+                    const month = now.getUTCMonth() + 1;
+                    const day = now.getUTCDate();
 
                     const calcJD = (y, m, d) => {
                         if (m <= 2) { y -= 1; m += 12; }
@@ -314,6 +315,8 @@
 
                     // 計算日出時間（兩段式迭代至日出那一刻）
                     let sunriseUTC = solarNoonUTC;
+                    let sunriseStatus = null; // 新增：紀錄極晝/極夜狀態
+
                     for (let i = 0; i < 3; i++) {
                         const jdRise = jdBase + sunriseUTC / 1440;
                         const { declRad, eqTime } = getSunParams(jdRise);
@@ -321,22 +324,29 @@
                         const cosHA = (Math.cos(zenith) / (Math.cos(latRad) * Math.cos(declRad)))
                             - Math.tan(latRad) * Math.tan(declRad);
 
-                        if (cosHA > 1) throw new Error("該地區今日為極夜（無日出）");
-                        if (cosHA < -1) throw new Error("該地區今日為極晝（無日落）");
+                        if (cosHA > 1) {
+                            sunriseStatus = "今日為極夜（無日出）";
+                            break;
+                        }
+                        if (cosHA < -1) {
+                            sunriseStatus = "今日為極晝（無日落）";
+                            break;
+                        }
 
                         const haDeg = Math.acos(cosHA) * radToDeg;
                         sunriseUTC = 720 - 4 * (lng + haDeg) - eqTime;
                     }
-                    const sunriseMinutes = sunriseUTC + tzOffsetHours * 60;
 
-                    return { solarNoonMinutes, sunriseMinutes };
+                    const sunriseMinutes = sunriseStatus ? null : (sunriseUTC + tzOffsetHours * 60);
+
+                    return { solarNoonMinutes, sunriseMinutes, sunriseStatus };
                 }
-                const { solarNoonMinutes, sunriseMinutes } = calculateHighPrecisionSunTimes(now, lat, lng);
+                const { solarNoonMinutes, sunriseMinutes, sunriseStatus } = calculateHighPrecisionSunTimes(now, lat, lng);
 
                 // 6. 時間格式化 (HH:mm:ss)
                 // 標準的無條件捨去毫秒，只保留整數秒數，剛好完全符合你的需求。
                 const formatTime = (totalMinutes) => {
-                    const normalizedMinutes = (totalMinutes + 1440) % 1440; // 確保數值維持在 0~1440 之內
+                    const normalizedMinutes = ((totalMinutes % 1440) + 1440) % 1440; // 確保數值維持在 0~1440 之內
                     const hrs = String(Math.floor(normalizedMinutes / 60)).padStart(2, '0');
                     const mins = String(Math.floor(normalizedMinutes % 60)).padStart(2, '0');
                     const secs = String(Math.floor((normalizedMinutes % 1) * 60)).padStart(2, '0');
@@ -348,10 +358,12 @@
                 const lngStr = lng >= 0 ? `東經${lng.toFixed(2)}` : `西經${Math.abs(lng).toFixed(2)}`;
 
                 // 6. 將結果寫入 DOM 的 innerHTML（使用 <br> 進行換行）
+                const sunriseText = sunriseStatus ? sunriseStatus : formatTime(sunriseMinutes);
+
                 targetDiv.innerHTML =
                     `當前位置：${lngStr} ${latStr}<br>` +
                     `城市：${cityName}<br>` +
-                    `今日日出時間：${formatTime(sunriseMinutes)}<br>` +
+                    `今日日出時間：${sunriseText}<br>` +
                     `今日日中時間：${formatTime(solarNoonMinutes)}`;
 
             } catch (err) {
@@ -361,6 +373,7 @@
 
         // 執行函數
         updateSunTimesToDiv();
+
     </script>
     <script src="https://cdn.jsdelivr.net/npm/darkmode-js@1.5.7/lib/darkmode-js.min.js"></script>
     <script>
