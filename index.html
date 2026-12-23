@@ -92,80 +92,74 @@
         若出現〔失敗…無法取得〕，請重整頁面即可……也許要重整數次！
     </p>
     <script>
-        const CACHE_NAME = 'pwa-cache-v2026-12-23-final';
-        const SCOPE_PREFIX = '/pwa_noon/';
-        const CORE_ASSETS = [
-            '/pwa_noon/',
-            '/pwa_noon/index.html',
-        ];
+        /**
+         * 3. PWA 安裝與 Service Worker 註冊（零延遲、完整防呆版）
+         */
+        let savedPrompt = null;
 
-        self.addEventListener('message', (event) => {
-            if (event.data && event.data.type === 'SKIP_WAITING') {
-                self.skipWaiting();
+        // 第一時間監聽 beforeinstallprompt，不等待 load 事件
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            savedPrompt = e;
+
+            const btnSave = document.getElementById('addPWA');
+            if (btnSave) {
+                btnSave.removeAttribute('disabled');
             }
         });
 
-        self.addEventListener('install', (event) => {
-            event.waitUntil(
-                caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS))
-            );
+        // 安裝完成後自動清空並停用按鈕
+        window.addEventListener('appinstalled', () => {
+            savedPrompt = null;
+            const btnSave = document.getElementById('addPWA');
+            if (btnSave) {
+                btnSave.setAttribute('disabled', 'true');
+            }
+            console.log('PWA 已成功安裝');
         });
 
-        self.addEventListener('activate', (event) => {
-            event.waitUntil(
-                caches.keys()
-                    .then((keys) => Promise.all(
-                        keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
-                    ))
-                    .then(() => self.clients.claim())
-            );
-        });
+        // 初始化 PWA 按鈕與註冊 Service Worker
+        const initPWA = () => {
+            const btnSave = document.getElementById('addPWA');
 
-        self.addEventListener('fetch', (event) => {
-            const { request } = event;
-            if (request.method !== 'GET') return;
+            if (btnSave) {
+                if (savedPrompt) {
+                    btnSave.removeAttribute('disabled');
+                }
 
-            const url = new URL(request.url);
-            if (url.origin !== self.location.origin) return;
-            if (!url.pathname.startsWith(SCOPE_PREFIX)) return;
+                btnSave.addEventListener('click', async () => {
+                    if (!savedPrompt) return;
 
-            event.respondWith(networkFirstWithTimeout(request, 4000));
-        });
+                    savedPrompt.prompt();
+                    const { outcome } = await savedPrompt.userChoice;
 
-        async function networkFirstWithTimeout(request, timeoutMs) {
-            const cache = await caches.open(CACHE_NAME);
-            const controller = new AbortController();
-            const timer = setTimeout(() => controller.abort(), timeoutMs);
+                    if (outcome === 'dismissed') {
+                        console.log('使用者取消安裝');
+                    } else {
+                        console.log('使用者已加入主畫面');
+                    }
 
-            try {
-                const networkResponse = await fetch(request, {
-                    cache: 'no-store',
-                    signal: controller.signal,
+                    savedPrompt = null;
+                    btnSave.setAttribute('disabled', 'true');
                 });
-                clearTimeout(timer);
-
-                if (networkResponse && networkResponse.ok && networkResponse.type === 'basic') {
-                    cache.put(request, networkResponse.clone());
-                }
-                return networkResponse;
-            } catch (err) {
-                clearTimeout(timer);
-
-                // 1. 先精準比對
-                const exactMatch = await cache.match(request);
-                if (exactMatch) return exactMatch;
-
-                // 2. 導覽分頁（例如帶 ?tab=2）退回忽略 query 的同路徑快取
-                if (request.mode === 'navigate') {
-                    const pathMatch = await cache.match(request, { ignoreSearch: true });
-                    if (pathMatch) return pathMatch;
-
-                    const indexFallback = await cache.match('/pwa_noon/index.html');
-                    if (indexFallback) return indexFallback;
-                }
-
-                throw err;
             }
+
+            if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.register('/pwa_by/pwabuilder-sw.js', { scope: '/pwa_by/' })
+                    .then((registration) => {
+                        console.log('ServiceWorker 註冊成功，範圍：', registration.scope);
+                    })
+                    .catch((err) => {
+                        console.error('ServiceWorker 註冊失敗：', err);
+                    });
+            }
+        };
+
+        // 確保即使腳本晚於 DOMContentLoaded 載入也能正常執行
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initPWA);
+        } else {
+            initPWA();
         }
     </script>
     <script>
